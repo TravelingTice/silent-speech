@@ -1,0 +1,4 @@
+.venv/
+auto_avsr/
+*.pth
+__pycache__/

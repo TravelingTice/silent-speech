@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Silent Speech</title>
+<style>
+  body { margin: 0; background: #0b0b0c; color: #f2f2f2; font: 16px/1.4 -apple-system, system-ui, sans-serif;
+         display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 24px; }
+  .cam { position: relative; }
+  video { width: 640px; max-width: 92vw; border-radius: 20px; transform: scaleX(-1); display: block; }
+  .badge { position: absolute; top: 16px; left: 16px; padding: 6px 12px; border-radius: 999px; background: #0008;
+           font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  .rec .badge { background: #e5484d; }
+  .rec video { outline: 4px solid #e5484d; outline-offset: 4px; }
+  #out { font-size: 34px; font-weight: 600; max-width: 900px; text-align: center; min-height: 1.4em; padding: 0 16px; }
+  #hint { color: #888; font-size: 14px; }
+  .muted { color: #666; }
+</style>
+</head>
+<body>
+  <div class="cam" id="cam">
+    <video id="v" autoplay muted playsinline></video>
+    <div class="badge" id="badge">🔇 mic off · camera only</div>
+  </div>
+  <div id="out" class="muted">Hold <b>space</b> and mouth a sentence silently</div>
+  <div id="hint">Visual speech recognition · runs locally · no audio recorded</div>
+<script>
+const v = document.getElementById('v'), out = document.getElementById('out'),
+      cam = document.getElementById('cam'), badge = document.getElementById('badge'), hint = document.getElementById('hint');
+let rec, chunks = [], busy = false;
+
+navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, frameRate: 30 }, audio: false })
+  .then(s => { v.srcObject = s; rec = new MediaRecorder(s, { mimeType: 'video/webm' });
+    rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = send; })
+  .catch(e => out.textContent = 'Camera error: ' + e.message);
+
+async function send() {
+  busy = true;
+  cam.classList.remove('rec'); badge.textContent = '🔇 mic off · camera only';
+  out.className = 'muted'; out.textContent = 'reading lips…';
+  const res = await fetch('/transcribe', { method: 'POST', body: new Blob(chunks, { type: 'video/webm' }) }).then(r => r.json());
+  out.className = ''; out.textContent = res.error ? '⚠️ ' + res.error : '“' + res.text + '”';
+  hint.textContent = `read in ${res.seconds}s · visual speech recognition · runs locally · no audio recorded`;
+  busy = false;
+}
+
+addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.repeat || busy || !rec || rec.state === 'recording') return;
+  e.preventDefault(); chunks = []; rec.start();
+  cam.classList.add('rec'); badge.textContent = '● recording · mouth your words';
+});
+addEventListener('keyup', e => {
+  if (e.code === 'Space' && rec?.state === 'recording') rec.stop();
+});
+</script>
+</body>
+</html>
